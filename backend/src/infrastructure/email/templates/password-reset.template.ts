@@ -20,7 +20,7 @@ export const passwordResetTemplate = ({
 
     const subject = "Reset your password";
 
-    const text = `Hello ${name},\n\nWe received a request to reset your password.\n\nYour password reset code is: ${otp}\n\nThis code expires in ${expiresInMinutes} minutes.\n\nIf you did not request a password reset, you can ignore this email.\n\nDo not share this code with anyone.\n\nAuthNAuthZ`;
+    const text = `Hello ${name},\n\nWe received a request to reset your password.\n\nYour password reset code is: ${otp}\n\nThis code expires in ${expiresInMinutes} minutes.\n\nIf you did not request a password reset, you can ignore this email.\n\nDo not share this code with anyone.\n\nNEXBOX`.trim();
 
     const html = emailLayout({
 

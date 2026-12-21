@@ -1,8 +1,3 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Get a free hosted Postgres database in seconds: `npx create-db`
-
 generator client {
   provider = "prisma-client"
   output   = "../src/generated/prisma"
@@ -12,247 +7,116 @@ datasource db {
   provider = "postgresql"
 }
 
+// ENUMS
+
+enum UserRole {
+  USER
+  SUPER_ADMIN
+}
+
 enum UserStatus {
   ACTIVE
   SUSPENDED
-  DISABLED
+  DEACTIVATED
 }
 
-enum VerificationTokenType {
+enum AuditAction {
+  REGISTER
+  LOGIN
+  LOGOUT
+  LOGOUT_ALL
+
   EMAIL_VERIFICATION
+  OTP_RESEND
+
+  PASSWORD_RESET_REQUEST
   PASSWORD_RESET
+  PASSWORD_CHANGE
+
+  TOKEN_REFRESH
+  TOKEN_REUSE_DETECTED
+  SESSION_REVOKED
+
+  PROFILE_UPDATED
+  ACCOUNT_SUSPENDED
+  ACCOUNT_REACTIVATED
+  ACCOUNT_DEACTIVATED
+  ROLE_CHANGED
+
+  ACCESS_DENIED
 }
 
-enum VerificationTokenStatus {
-  ACTIVE
-  CONSUMED
-  EXPIRED
-  INVALIDATED
-  LOCKED
+enum AuditStatus {
+  SUCCESS
+  FAILURE
 }
 
-enum EmailType {
-  EMAIL_VERIFICATION
-  PASSWORD_RESET
-}
-
-enum EmailDeliveryStatus {
-  PENDING
-  PROCESSING
-  SENT
-  FAILED
-  EXPIRED
-  CANCELLED
-}
-
-enum OutboxEventType {
-  EMAIL_REQUESTED
-}
-
-enum OutboxEventStatus {
-  PENDING
-  PROCESSING
-  PUBLISHED
-  FAILED
-}
+// USER
 
 model User {
-  id            String     @id @default(uuid())
-  name          String
-  email         String     @unique
-  emailVerified Boolean    @default(false)
-  passwordHash  String
-  status        UserStatus @default(ACTIVE)
-  createdAt     DateTime   @default(now())
-  updatedAt     DateTime   @updatedAt
-  sessions      Session[]
+  id String @id @default(uuid()) @db.Uuid
 
-  verificationTokens VerificationToken[]
-  mfa                MFA?
-  backupCodes        BackupCode[]
-  userRoles          UserRole[]
-  emailDeliveries    EmailDelivery[]
+  // Profile
+  name      String  @db.VarChar(100)
+  email     String  @unique @db.VarChar(254)
+  avatarUrl String? @map("avatar_url")
+
+  // Authentication
+  passwordHash    String    @map("password_hash") @db.VarChar(255)
+  emailVerifiedAt DateTime? @map("email_verified_at") @db.Timestamptz(3)
+  lastLoginAt     DateTime? @map("last_login_at") @db.Timestamptz(3)
+  authVersion     Int       @default(0) @map("auth_version")
+
+  // Authorization
+  role   UserRole   @default(USER)
+  status UserStatus @default(ACTIVE)
+
+  // Preferences
+  timezone String @default("UTC") @db.VarChar(64)
+
+  // Relationships
+  performedAuditLogs AuditLog[] @relation("AuditActor")
+  receivedAuditLogs  AuditLog[] @relation("AuditTarget")
+
+  // Timestamps
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("users")
 }
 
-model Session {
-  id           String    @id @default(uuid())
-  userId       String
-  tokenHash    String    @unique
-  expiresAt    DateTime
-  createdAt    DateTime  @default(now())
-  lastActiveAt DateTime  @default(now())
-  revokedAt    DateTime?
-  ipAddress    String?
-  userAgent    String?
+// AUDIT LOG
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+model AuditLog {
+  id String @id @default(uuid()) @db.Uuid
 
-  @@index([userId])
-  @@index([expiresAt])
-}
+  // Actor and target
+  actorId  String? @map("actor_id") @db.Uuid
+  targetId String? @map("target_id") @db.Uuid
 
-model VerificationToken {
-  id     String                  @id @default(uuid())
-  userId String
-  type   VerificationTokenType
-  status VerificationTokenStatus @default(ACTIVE)
+  actor  User? @relation("AuditActor", fields: [actorId], references: [id], onDelete: SetNull)
+  target User? @relation("AuditTarget", fields: [targetId], references: [id], onDelete: SetNull)
 
-  // OTP verification
-  tokenHash      String
-  hmacKeyVersion Int    @default(1)
+  // Event information
+  action AuditAction
+  status AuditStatus
+  reason String?     @db.VarChar(255)
 
-  // OTP encryption
-  encryptedOtp         String?
-  encryptionIv         String?
-  encryptionAuthTag    String?
-  encryptionKeyVersion Int     @default(1)
+  // Request information
+  ipAddress String? @map("ip_address") @db.VarChar(45)
+  userAgent String? @map("user_agent")
+  requestId String? @map("request_id") @db.VarChar(100)
 
-  // Verification attempt tracking
-  attempts    Int @default(0)
-  maxAttempts Int @default(5)
+  // Additional event-specific information
+  metadata Json? @db.JsonB
 
-  // Challenge lifecycle
-  expiresAt     DateTime
-  consumedAt    DateTime?
-  invalidatedAt DateTime?
-  lockedAt      DateTime?
+  // Timestamp
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  emailDeliveries EmailDelivery[]
-
-  @@index([userId, type, status])
-  @@index([status, expiresAt])
-}
-
-model MFA {
-  id        String   @id @default(uuid())
-  userId    String   @unique
-  secret    String
-  enabled   Boolean  @default(false)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-}
-
-model BackupCode {
-  id        String    @id @default(uuid())
-  userId    String
-  codeHash  String    @unique
-  usedAt    DateTime?
-  createdAt DateTime  @default(now())
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@index([userId])
-}
-
-model Role {
-  id          String   @id @default(uuid())
-  name        String   @unique
-  description String?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-
-  users       UserRole[]
-  permissions RolePermission[]
-}
-
-model UserRole {
-  id         String   @id @default(uuid())
-  userId     String
-  roleId     String
-  assignedAt DateTime @default(now())
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-  role Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
-
-  @@unique([userId, roleId])
-  @@index([roleId])
-}
-
-model Permission {
-  id          String   @id @default(uuid())
-  name        String   @unique
-  description String?
-  createdAt   DateTime @default(now())
-
-  roles RolePermission[]
-}
-
-model RolePermission {
-  id           String   @id @default(uuid())
-  roleId       String
-  permissionId String
-  assignedAt   DateTime @default(now())
-
-  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
-  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
-
-  @@unique([roleId, permissionId])
-  @@index([permissionId])
-}
-
-model EmailDelivery {
-  id        String              @id @default(uuid())
-  userId    String
-  recipient String
-  type      EmailType
-  status    EmailDeliveryStatus @default(PENDING)
-
-  challengeId String?
-  expiresAt   DateTime?
-
-  attempts  Int       @default(0)
-  messageId String?
-  lastError String?
-  sentAt    DateTime?
-
-  processingUntil DateTime?
-  processingToken String?
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  challenge VerificationToken? @relation(fields: [challengeId], references: [id], onDelete: SetNull)
-
-  @@unique([type, challengeId])
-  @@index([challengeId])
-  @@index([userId, createdAt])
-  @@index([status, createdAt])
-  @@index([status, expiresAt])
-  @@index([status, processingUntil])
-  @@map("email_deliveries")
-}
-
-model OutboxEvent {
-  id          String          @id @default(uuid())
-  type        OutboxEventType
-  aggregateId String
-  payload     Json
-
-  status        OutboxEventStatus @default(PENDING)
-  attempts      Int               @default(0)
-  nextAttemptAt DateTime          @default(now())
-
-  processingUntil DateTime?
-  processingToken String?
-
-  publishedAt DateTime?
-  lastError   String?
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@index([status, nextAttemptAt, createdAt])
-  @@index([status, processingUntil])
-  @@index([aggregateId])
-  @@index([status, publishedAt])
-  @@map("outbox_events")
+  // Indexes
+  @@index([actorId, createdAt])
+  @@index([targetId, createdAt])
+  @@index([action, createdAt])
+  @@index([createdAt])
+  @@map("audit_logs")
 }

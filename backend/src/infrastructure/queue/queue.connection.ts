@@ -7,7 +7,7 @@ export const createQueueProducerConnection = (): Redis => {
 
     const connection = new Redis(env.REDIS_URL, {
 
-        connectionName: "authnauthz-queue-producer",
+        connectionName: "nexbox-queue-producer",
 
         lazyConnect: true,
 
@@ -45,7 +45,7 @@ export const createQueueWorkerConnection = (): Redis => {
 
     const connection = new Redis(env.REDIS_URL, {
 
-        connectionName: "authnauthz-queue-worker",
+        connectionName: "nexbox-queue-worker",
 
         lazyConnect: true,
 

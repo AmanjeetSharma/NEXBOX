@@ -1,18 +1,18 @@
-name: authnauthz
+name: nexbox
 
 services:
   redis:
     image: redis:7-alpine
-    container_name: authnauthz-redis
+    container_name: nexbox-redis
     ports:
       - "6379:6379"
     command: ["redis-server", "--appendonly", "yes"]
     volumes:
-      - authnauthz-redis-data:/data
+      - nexbox-redis-data:/data
 
   redisinsight:
     image: redis/redisinsight:latest
-    container_name: authnauthz-redisinsight
+    container_name: nexbox-redisinsight
     ports:
       - "8001:5540"
     depends_on:
@@ -20,10 +20,10 @@ services:
 
   mailpit:
     image: axllent/mailpit:latest
-    container_name: authnauthz-mailpit
+    container_name: nexbox-mailpit
     ports:
       - "8025:8025"
       - "1025:1025"
 
 volumes:
-  authnauthz-redis-data:
+  nexbox-redis-data:

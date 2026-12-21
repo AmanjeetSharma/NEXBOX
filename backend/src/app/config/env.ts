@@ -41,16 +41,6 @@ const envSchema = z.object({
     EMAIL_FROM_NAME: z.string().min(1),
 
     EMAIL_FROM_ADDRESS: z.email(),
-
-    OTP_HMAC_SECRET: z.string().regex(
-        /^[a-fA-F0-9]{64}$/,
-        "OTP_HMAC_SECRET must be a 32-byte hexadecimal key"
-    ),
-
-    OTP_ENCRYPTION_KEY: z.string().regex(
-        /^[a-fA-F0-9]{64}$/,
-        "OTP_ENCRYPTION_KEY must be a 32-byte hexadecimal key"
-    ),
 });
 
 export const env = envSchema.parse(process.env);

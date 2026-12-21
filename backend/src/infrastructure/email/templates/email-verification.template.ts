@@ -20,7 +20,7 @@ export const emailVerificationTemplate = ({
 
     const subject = "Verify your email address";
 
-    const text = `Hello ${name},\n\nYour email verification code is: ${otp}\n\nThis code expires in ${expiresInMinutes} minutes.\n\nIf you did not request this verification, you can safely ignore this email.\n\nDo not share this code with anyone.\n\nAuthNAuthZ`.trim();
+    const text = `Hello ${name},\n\nYour email verification code is: ${otp}\n\nThis code expires in ${expiresInMinutes} minutes.\n\nIf you did not request this verification, you can safely ignore this email.\n\nDo not share this code with anyone.\n\nNEXBOX`.trim();
 
     const html = emailLayout({
 

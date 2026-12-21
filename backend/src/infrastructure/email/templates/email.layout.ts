@@ -46,7 +46,7 @@ export const emailLayout = ({
                     text-align: center;
                 ">
                     <h1 style="margin: 0; font-size: 24px;">
-                        AuthNAuthZ
+                        NEXBOX
                     </h1>
                 </div>
 
@@ -74,7 +74,7 @@ export const emailLayout = ({
                     </p>
 
                     <p>
-                        &copy; ${new Date().getFullYear()} AuthNAuthZ
+                        &copy; ${new Date().getFullYear()} NEXBOX. All rights reserved.
                     </p>
                 </div>
 

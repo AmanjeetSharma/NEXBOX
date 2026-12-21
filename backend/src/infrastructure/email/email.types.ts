@@ -1,5 +1,6 @@
-import type { EmailType } from "../../generated/prisma/client.js";
-
+export type EmailType =
+    | "EMAIL_VERIFICATION"
+    | "PASSWORD_RESET";
 
 export interface SendEmailOptions {
     to: string;

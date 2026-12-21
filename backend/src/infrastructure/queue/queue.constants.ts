@@ -1,4 +1,4 @@
-export const QUEUE_PREFIX = "authnauthz:queue";
+export const QUEUE_PREFIX = "nexbox:queue";
 
 export const QueueNames = {
     EMAIL: "email"
