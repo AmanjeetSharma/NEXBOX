@@ -1,3 +1,3 @@
-Authentication And Authorization
+NEXBOX
 
-This project implements some authentication and authorization mechanisms to ensure secure access to resources.
+The NEXBOX is a powerful and versatile product for developers and tech enthusiasts.
