@@ -47,6 +47,8 @@ const envSchema = z.object({
 
     JWT_ACCESS_SECRET: z.string().min(64),
 
+    JWT_REFRESH_SECRET: z.string().min(64),
+
     JWT_ACCESS_TTL_SECONDS: z.coerce.number()
         .int()
         .positive()

@@ -7,6 +7,7 @@ export const logger = pino({
 
     base: {
         // service: "nexbox-api",
+        // environment: env.NODE_ENV,
     },
 
     timestamp: pino.stdTimeFunctions.isoTime,
@@ -17,11 +18,16 @@ export const logger = pino({
             "passwordHash",
             "token",
             "tokenHash",
+            "accessToken",
+            "refreshToken",
+            "otp",
             "secret",
             "authorization",
             "cookie",
+
             "req.headers.authorization",
             "req.headers.cookie",
+            'res.headers["set-cookie"]',
         ],
         censor: "[REDACTED]",
     },
