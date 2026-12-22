@@ -7,6 +7,8 @@ export const RedisTTL = {
 
         SESSION_ABSOLUTE: env.SESSION_ABSOLUTE_TTL_SECONDS,
 
+        SESSION_CACHE: 5 * 60,
+
         // OTP
         OTP: env.OTP_TTL_SECONDS,
 

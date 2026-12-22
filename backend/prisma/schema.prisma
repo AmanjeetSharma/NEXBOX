@@ -75,6 +75,7 @@ model User {
   timezone String @default("UTC") @db.VarChar(64)
 
   // Relationships
+  sessions           Session[]
   performedAuditLogs AuditLog[] @relation("AuditActor")
   receivedAuditLogs  AuditLog[] @relation("AuditTarget")
 
@@ -119,4 +120,40 @@ model AuditLog {
   @@index([action, createdAt])
   @@index([createdAt])
   @@map("audit_logs")
+}
+
+// SESSION
+model Session {
+  id String @id @default(uuid()) @db.Uuid
+
+  // User relationship
+  userId String @map("user_id") @db.Uuid
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Authentication
+  refreshTokenHash String @map("refresh_token_hash") @db.VarChar(64)
+  authVersion      Int    @map("auth_version")
+
+  // Device information
+  deviceName String? @map("device_name") @db.VarChar(150)
+  userAgent  String? @map("user_agent")
+  ipAddress  String? @map("ip_address") @db.VarChar(45)
+
+  // Session lifecycle
+  lastActivityAt    DateTime @default(now()) @map("last_activity_at") @db.Timestamptz(3)
+  expiresAt         DateTime @map("expires_at") @db.Timestamptz(3)
+  absoluteExpiresAt DateTime @map("absolute_expires_at") @db.Timestamptz(3)
+
+  // Revocation
+  revokedAt     DateTime? @map("revoked_at") @db.Timestamptz(3)
+  revokedReason String?   @map("revoked_reason") @db.VarChar(100)
+
+  // Timestamps
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  // Indexes
+  @@index([userId, revokedAt])
+  @@index([expiresAt])
+  @@map("sessions")
 }
