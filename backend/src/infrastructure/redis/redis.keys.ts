@@ -22,14 +22,10 @@ export const RedisKeys = {
 
     // Rate limiting
     rateLimit: {
+        // Sliding Window Counter
         global: (identifier: string) => `${PREFIX}:rate:global:${identifier}`,
 
-        login: (identifier: string) => `${PREFIX}:rate:login:${identifier}`,
-
-        register: (identifier: string) => `${PREFIX}:rate:register:${identifier}`,
-
-        otp: (identifier: string) => `${PREFIX}:rate:otp:${identifier}`,
-
-        passwordReset: (identifier: string) => `${PREFIX}:rate:reset:${identifier}`,
+        // Sliding Window Log
+        auth: (action: string, identifier: string) => `${PREFIX}:rate:auth:${action}:${identifier}`,
     },
 } as const;

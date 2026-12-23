@@ -17,12 +17,4 @@ export const RedisTTL = {
         // Password reset authorization
         PASSWORD_RESET: env.PASSWORD_RESET_TTL_SECONDS,
     },
-
-    rateLimit: {
-        GLOBAL: 60,
-        LOGIN: 15 * 60,
-        REGISTER: 60 * 60,
-        OTP: 15 * 60,
-        PASSWORD_RESET: 15 * 60,
-    },
 } as const;
