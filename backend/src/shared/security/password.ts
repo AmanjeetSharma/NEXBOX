@@ -16,11 +16,3 @@ export const verifyPassword = async (password: string, passwordHash: string): Pr
 
     return argon2.verify(passwordHash, password);
 };
-
-export const needsPasswordRehash = (passwordHash: string): boolean => {
-
-    return argon2.needsRehash(
-        passwordHash,
-        PASSWORD_HASH_OPTIONS
-    );
-};
