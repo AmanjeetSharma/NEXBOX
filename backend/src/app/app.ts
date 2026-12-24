@@ -10,6 +10,7 @@ import { requestIdMiddleware } from "../middlewares/request-id.middleware.js";
 import { httpLoggerMiddleware } from "../middlewares/http-logger.middleware.js";
 import { errorHandler } from "../middlewares/error.middleware.js";
 import { notFoundHandler } from "../middlewares/notFound.middleware.js";
+import { globalRateLimiter } from "../middlewares/rate-limit.middleware.js";
 
 const app: Express = express();
 
@@ -25,6 +26,8 @@ app.use(
         exposedHeaders: ["X-Request-ID"],
     })
 );
+
+app.use(globalRateLimiter)
 
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));

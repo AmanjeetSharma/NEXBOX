@@ -16,3 +16,18 @@ export interface RateLimitResult {
     remaining: number;
     retryAfterSeconds: number;
 }
+
+export type RateLimitStrategy = (
+    key: string,
+    policy: RateLimitPolicy
+) => Promise<RateLimitResult>;
+
+export class RateLimiterUnavailableError extends Error {
+    constructor(cause: unknown) {
+        super("Rate limiter temporarily unavailable", {
+            cause,
+        });
+
+        this.name = "RateLimiterUnavailableError";
+    }
+}
