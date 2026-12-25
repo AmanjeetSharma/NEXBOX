@@ -51,6 +51,28 @@ enum AuditStatus {
   FAILURE
 }
 
+enum EmailType {
+  EMAIL_VERIFICATION
+  PASSWORD_RESET
+}
+
+enum EmailDeliveryStatus {
+  PENDING
+  SENT
+  FAILED
+  SKIPPED
+}
+
+enum OutboxEventType {
+  EMAIL_REQUESTED
+}
+
+enum OutboxStatus {
+  PENDING
+  PUBLISHED
+  FAILED
+}
+
 // USER
 
 model User {
@@ -80,8 +102,9 @@ model User {
   receivedAuditLogs  AuditLog[] @relation("AuditTarget")
 
   // Timestamps
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+  emailDeliveries EmailDelivery[]
 
   @@map("users")
 }
@@ -156,4 +179,70 @@ model Session {
   @@index([userId, revokedAt])
   @@index([expiresAt])
   @@map("sessions")
+}
+
+// 
+model EmailDelivery {
+  id String @id @default(uuid()) @db.Uuid
+
+  // User relationship
+  userId String @map("user_id") @db.Uuid
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Email information
+  recipient String              @db.VarChar(254)
+  type      EmailType
+  status    EmailDeliveryStatus @default(PENDING)
+
+  // Authentication challenge
+  challengeId String? @map("challenge_id") @db.Uuid
+
+  // Encrypted email-specific data
+  encryptedPayload String? @map("encrypted_payload") @db.Text
+
+  // Delivery tracking
+  attempts  Int     @default(0)
+  messageId String? @map("message_id")
+  lastError String? @map("last_error") @db.Text
+
+  // Lifecycle
+  expiresAt DateTime? @map("expires_at") @db.Timestamptz(3)
+  sentAt    DateTime? @map("sent_at") @db.Timestamptz(3)
+
+  // Timestamps
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  // Indexes
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
+  @@index([expiresAt])
+  @@index([challengeId])
+  @@map("email_deliveries")
+}
+
+model OutboxEvent {
+  id String @id @default(uuid()) @db.Uuid
+
+  // Event information
+  type    OutboxEventType
+  status  OutboxStatus    @default(PENDING)
+  payload Json            @db.JsonB
+
+  // Publication tracking
+  attempts  Int     @default(0)
+  lastError String? @map("last_error") @db.Text
+
+  // Lifecycle
+  availableAt DateTime  @default(now()) @map("available_at") @db.Timestamptz(3)
+  publishedAt DateTime? @map("published_at") @db.Timestamptz(3)
+
+  // Timestamps
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  // Indexes
+  @@index([status, availableAt, createdAt])
+  @@index([publishedAt])
+  @@map("outbox_events")
 }
