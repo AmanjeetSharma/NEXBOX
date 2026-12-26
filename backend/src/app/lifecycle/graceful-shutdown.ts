@@ -9,6 +9,7 @@ import { queueManager } from "../../infrastructure/queue/index.js";
 let isShuttingDown = false;
 
 const SHUTDOWN_TIMEOUT = 15_000;
+const HTTP_DRAIN_TIMEOUT = 10_000;
 
 export const cleanupInfrastructure = async (): Promise<void> => {
 
@@ -90,16 +91,42 @@ export const gracefulShutdown = async (
     let exitCode = 0;
 
     try {
-        await new Promise<void>((resolve, reject) => {
-            server.close((error) => {
-                if (error) reject(error);
-                else resolve();
+        logger.info("Closing HTTP server");
+
+        const drainTimer = setTimeout(() => {
+
+            logger.warn("HTTP drain timeout reached, closing remaining connections");
+
+            server.closeAllConnections();
+
+        }, HTTP_DRAIN_TIMEOUT);
+
+        drainTimer.unref();
+
+        try {
+
+            await new Promise<void>((resolve, reject) => {
+
+                server.close((error) => {
+
+                    if (error) {
+                        return reject(error);
+                    }
+
+                    resolve();
+                });
+
+                server.closeIdleConnections();
             });
-        });
+
+        } finally {
+            clearTimeout(drainTimer);
+        }
 
         logger.info("HTTP server closed");
 
     } catch (error) {
+
         exitCode = 1;
 
         logger.error(
