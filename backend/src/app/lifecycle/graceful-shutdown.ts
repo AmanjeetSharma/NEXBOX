@@ -4,12 +4,34 @@ import { logger } from "../config/logger.js";
 import { disconnectDatabase } from "../config/database.js";
 import { disconnectRedis } from "../../infrastructure/redis/redis.client.js";
 import { closeEmailTransporter } from "../../infrastructure/email/email.transporter.js";
+import { queueManager } from "../../infrastructure/queue/index.js";
 
 let isShuttingDown = false;
 
 const SHUTDOWN_TIMEOUT = 15_000;
 
 export const cleanupInfrastructure = async (): Promise<void> => {
+
+    let hasFailed = false;
+
+    // Stoping background processing before closing dependencies
+
+    try {
+
+        await queueManager.stop();
+
+    } catch (error) {
+
+        hasFailed = true;
+
+        logger.error(
+            { err: error, service: "Queue Manager" },
+            "Infrastructure cleanup failed"
+        );
+    }
+
+
+    // Closing remaining infrastructure
 
     const results = await Promise.allSettled([
 
@@ -18,17 +40,15 @@ export const cleanupInfrastructure = async (): Promise<void> => {
         disconnectDatabase(),
 
         Promise.resolve().then(() => closeEmailTransporter())
-        // to ensure that the operation returns a Promise, even if closeEmailTransporter()
-        // returns void, so it can be safely handled by Promise.allSettled().
 
     ]);
 
     const services = ["Redis", "PostgreSQL", "SMTP"];
 
-    let hasFailed = false;
-
     results.forEach((result, index) => {
+
         if (result.status === "rejected") {
+
             hasFailed = true;
 
             logger.error(

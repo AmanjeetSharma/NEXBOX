@@ -6,6 +6,7 @@ import { logger } from "../config/logger.js";
 import { connectDatabase } from "../config/database.js";
 import { connectRedis } from "../../infrastructure/redis/redis.client.js";
 import { verifyEmailTransporter } from "../../infrastructure/email/email.transporter.js";
+import { queueManager } from "../../infrastructure/queue/index.js";
 
 export const startup = async (): Promise<Server> => {
 
@@ -23,6 +24,8 @@ export const startup = async (): Promise<Server> => {
             "SMTP unavailable. Continuing startup with degraded email functionality"
         );
     }
+
+    await queueManager.start();
 
     const server = createServer(app);
 
