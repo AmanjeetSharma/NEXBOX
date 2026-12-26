@@ -102,6 +102,11 @@ const envSchema = z.object({
 
     EMAIL_PAYLOAD_ENCRYPTION_KEY: z.string()
         .regex(/^[a-fA-F0-9]{64}$/, "Invalid email encryption key"),
+
+    // Cloudinary
+    CLOUDINARY_CLOUD_NAME: z.string().min(1),
+    CLOUDINARY_API_KEY: z.string().min(1),
+    CLOUDINARY_API_SECRET: z.string().min(1),
 });
 
 export const env = envSchema.parse(process.env);
