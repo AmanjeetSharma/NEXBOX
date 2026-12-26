@@ -1,0 +1,7 @@
+export const OUTBOX_CONFIG = {
+    POLL_INTERVAL_MS: 5_000,
+    BATCH_SIZE: 50,
+    MAX_ATTEMPTS: 10,
+    BASE_RETRY_DELAY_MS: 2_000,
+    MAX_RETRY_DELAY_MS: 300_000,
+} as const;
