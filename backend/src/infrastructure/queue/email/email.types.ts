@@ -11,3 +11,14 @@ export interface EmailJobResult {
     status: "sent" | "skipped";
     messageId?: string;
 }
+
+
+export interface AuthEmailPayload {
+    name: string;
+    otp: string;
+}
+
+export interface AuthEmailProcessorInput extends AuthEmailPayload {
+    recipient: string;
+    expiresInMinutes: number;
+}

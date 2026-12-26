@@ -97,6 +97,11 @@ const envSchema = z.object({
         .int()
         .positive()
         .default(300),
+
+    // Email Encryption Key
+
+    EMAIL_PAYLOAD_ENCRYPTION_KEY: z.string()
+        .regex(/^[a-fA-F0-9]{64}$/, "Invalid email encryption key"),
 });
 
 export const env = envSchema.parse(process.env);
