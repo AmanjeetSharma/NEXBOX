@@ -1,7 +1,7 @@
 import type { Request, Response } from "express";
 
 import { authenticationService } from "./authentication.service.js";
-import type { RegisterDto } from "./dto/register.dto.js";
+import type { RegisterDto, VerifyEmailDto } from "./dto/register.dto.js";
 
 import { ApiResponse } from "../../shared/utils/ApiResponse.js";
 import { asyncHandler } from "../../shared/utils/asyncHandler.js";
@@ -30,7 +30,31 @@ const register = asyncHandler(
     }
 );
 
+const verifyEmail = asyncHandler(
+    async (req: Request, res: Response) => {
+
+        const input =
+            res.locals.validated.body as VerifyEmailDto;
+
+        const context = extractAuditContext(req);
+
+        await authenticationService.verifyEmail(
+            input,
+            context
+        );
+
+        return res.status(200).json(
+            new ApiResponse(
+                200,
+                null,
+                "Email verified successfully"
+            )
+        );
+    }
+);
+
 
 export const authenticationController = {
     register,
+    verifyEmail
 };

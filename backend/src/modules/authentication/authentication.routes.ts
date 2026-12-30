@@ -6,6 +6,7 @@ import {
 
 import {
     registerSchema,
+    verifyEmailSchema,
 } from "./authentication.validator.js";
 
 import {
@@ -28,6 +29,15 @@ router.post(
     validate(registerSchema),
     authAccountRateLimiter("register"),
     authenticationController.register
+);
+
+// Email Verification
+router.post(
+    "/verify-email",
+    authRateLimiter("verifyEmail"),
+    validate(verifyEmailSchema),
+    authAccountRateLimiter("verifyEmail"),
+    authenticationController.verifyEmail
 );
 
 

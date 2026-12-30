@@ -29,8 +29,14 @@ app.use(
 
 app.use(globalRateLimiter)
 
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+app.use(express.json({ limit: "16kb" }));
+
+app.use(express.urlencoded({
+    extended: true,
+    limit: "16kb",
+    parameterLimit: 100
+}));
+
 app.use(cookieParser());
 
 app.use("/api/v1", routes);

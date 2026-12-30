@@ -1,4 +1,7 @@
 import { prisma } from "../../app/config/database.js";
+
+import { ApiError } from "../../shared/errors/ApiError.js";
+
 import {
     Prisma,
     type User,
@@ -36,9 +39,22 @@ import {
 import {
     createOtpChallenge,
     storeOtpChallenge,
+    verifyAndConsumeOtp,
 } from "./authentication.helper.js";
 
-import type { RegisterDto } from "./dto/register.dto.js";
+import type {
+    RegisterDto,
+    VerifyEmailDto,
+} from "./dto/register.dto.js";
+
+
+
+
+
+
+
+
+
 
 async function queueVerificationEmail(
     user: Pick<User, "id" | "name" | "email">,
@@ -100,6 +116,15 @@ async function queueVerificationEmail(
 
     return true;
 }
+
+
+
+
+
+
+
+
+
 
 
 async function register(
@@ -263,6 +288,157 @@ async function register(
 }
 
 
+
+
+
+
+
+
+
+
+
+
+
+async function verifyEmail(
+    input: VerifyEmailDto,
+    context: AuditContext
+): Promise<void> {
+
+    try {
+
+        await prisma.$transaction(async (tx) => {
+
+            // 1. FIND AND LOCK USER
+
+            const user =
+                await authenticationRepository.findByEmailForUpdate(
+                    input.email,
+                    tx
+                );
+
+
+            // 2. VALIDATE ACCOUNT
+
+            if (!user || user.status !== "ACTIVE") {
+                throw new ApiError(
+                    400,
+                    "User not found"
+                );
+            }
+
+
+            // 3. VERIFY REGISTRATION PASSWORD
+
+            const passwordMatches = await verifyPassword(
+                input.password,
+                user.passwordHash
+            );
+
+            if (!passwordMatches) {
+                throw new ApiError(
+                    400,
+                    "Invalid verification request"
+                );
+            }
+
+
+            // 4. ALREADY VERIFIED
+
+            if (user.emailVerifiedAt) {
+                return;
+            }
+
+
+            // 5. VERIFY AND CONSUME OTP
+
+            const result = await verifyAndConsumeOtp(
+                user.id,
+                "EMAIL_VERIFICATION",
+                input.otp
+            );
+
+
+            switch (result) {
+
+                case "VERIFIED":
+                    break;
+
+                case "ATTEMPTS_EXCEEDED":
+                    throw new ApiError(
+                        400,
+                        "Maximum OTP attempts exceeded. Request a new OTP."
+                    );
+
+                case "EXPIRED":
+                case "REPLACED":
+                    throw new ApiError(
+                        400,
+                        "OTP expired or replaced. Request a new OTP."
+                    );
+
+                case "INVALID":
+                default:
+                    throw new ApiError(
+                        400,
+                        "Invalid OTP"
+                    );
+            }
+
+
+            // 6. MARK EMAIL AS VERIFIED
+
+            const updated =
+                await authenticationRepository.markEmailVerified(
+                    user.id,
+                    tx
+                );
+
+            if (updated.count !== 1) {
+                throw new Error(
+                    "Failed to update email verification status"
+                );
+            }
+
+
+            // 7. RECORD AUDIT LOG
+
+            await auditService.record(
+                {
+                    ...context,
+                    actorId: user.id,
+                    targetId: user.id,
+                    action: "EMAIL_VERIFICATION",
+                    status: "SUCCESS",
+                },
+                tx
+            );
+
+        });
+
+    } catch (error) {
+
+        await auditService.recordBestEffort({
+            ...context,
+            action: "EMAIL_VERIFICATION",
+            status: "FAILURE",
+            reason: "EMAIL_VERIFICATION_FAILED",
+        });
+
+        throw error;
+    }
+}
+
+
+
+
+
+
+
+
+
+
 export const authenticationService = {
     register,
+    verifyEmail
 };
+

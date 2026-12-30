@@ -11,6 +11,7 @@ import { QUEUE_PREFIX, QueueNames } from "../queue.constants.js";
 
 import { processEmailVerification } from "./processors/email-verification.processor.js";
 import { processPasswordReset } from "./processors/password-reset.processor.js";
+import { getOtpChallenge } from "../../../modules/authentication/authentication.helper.js";
 
 import type {
     EmailJobData,
@@ -114,18 +115,54 @@ export function createEmailWorker(connection: Redis) {
                 );
             }
 
-            // 4. Increment delivery attempts
-
-            const updated =
-                await emailRepository.incrementAttempts(emailId);
-
-            if (!updated) {
-                return { status: "skipped" };
-            }
-
-            // 5. Process email
+            // 4. Validate active challenge and process email
 
             try {
+
+                const challenge = await getOtpChallenge(
+                    email.userId,
+                    email.type
+                );
+
+
+                // Check whether the challenge is still valid
+
+                if (
+                    !challenge ||
+                    challenge.challengeId !== email.challengeId ||
+                    challenge.expiresAt <= Date.now()
+                ) {
+
+                    await emailRepository.markSkipped(
+                        emailId,
+                        "STALE_OTP_CHALLENGE"
+                    );
+
+                    logger.info(
+                        {
+                            emailId,
+                            userId: email.userId,
+                            challengeId: email.challengeId,
+                            jobId: job.id,
+                        },
+                        "Email delivery skipped: stale OTP challenge"
+                    );
+
+                    return { status: "skipped" };
+                }
+
+
+                // 5. Increment delivery attempts
+
+                const updated =
+                    await emailRepository.incrementAttempts(emailId);
+
+                if (!updated) {
+                    return { status: "skipped" };
+                }
+
+
+                // 6. Process email
 
                 const result =
                     email.type === "EMAIL_VERIFICATION"
@@ -167,7 +204,6 @@ export function createEmailWorker(connection: Redis) {
                 throw error;
             }
         },
-
         {
             connection,
             prefix: QUEUE_PREFIX,

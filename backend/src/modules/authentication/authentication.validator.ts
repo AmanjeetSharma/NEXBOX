@@ -41,6 +41,7 @@ export const registerSchema = z.strictObject({
 
 export const verifyEmailSchema = z.strictObject({
     email: emailSchema,
+    password: passwordSchema,
     otp: otpSchema,
 });
 
