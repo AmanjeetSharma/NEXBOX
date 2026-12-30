@@ -21,8 +21,7 @@ import {
 const router = Router();
 
 
-// REGISTRATION
-
+// Registration
 router.post(
     "/register",
     authRateLimiter("register"),
