@@ -12,6 +12,9 @@ import { createEmailWorker } from "./email/email.worker.js";
 import { OutboxPublisher } from "../outbox/outbox.publisher.js";
 import { OutboxRelay } from "../outbox/outbox.relay.js";
 
+import { createCleanupQueue } from "./cleanup/cleanup.queue.js";
+import { createCleanupWorker } from "./cleanup/cleanup.worker.js";
+import { scheduleCleanupJobs } from "./cleanup/cleanup.scheduler.js";
 
 class QueueManager {
 
@@ -25,7 +28,12 @@ class QueueManager {
 
     private outboxRelay: OutboxRelay | null = null;
 
+    private cleanupQueue: ReturnType<typeof createCleanupQueue> | null = null;
+
+    private cleanupWorker: ReturnType<typeof createCleanupWorker> | null = null;
+
     private started = false;
+
 
 
     async start(): Promise<void> {
@@ -80,6 +88,22 @@ class QueueManager {
             outboxPublisher
         );
 
+        this.cleanupQueue = createCleanupQueue(
+            this.producerConnection
+        );
+
+        await this.cleanupQueue.waitUntilReady();
+
+
+        this.cleanupWorker = createCleanupWorker(
+            this.workerConnection
+        );
+
+        await this.cleanupWorker.waitUntilReady();
+
+
+        await scheduleCleanupJobs(this.cleanupQueue);
+
 
         // 5. Start background processing
 
@@ -88,6 +112,13 @@ class QueueManager {
             logger.error(
                 { err: error },
                 "Email worker execution failed"
+            );
+        });
+
+        void this.cleanupWorker.run().catch((error: unknown) => {
+            logger.error(
+                { err: error },
+                "Cleanup worker execution failed"
             );
         });
 
@@ -117,7 +148,11 @@ class QueueManager {
 
                 // 2. Wait for active email jobs
 
-                await this.emailWorker?.close();
+                try {
+                    await this.emailWorker?.close();
+                } finally {
+                    await this.cleanupWorker?.close();
+                }
 
             } finally {
 
@@ -125,7 +160,11 @@ class QueueManager {
 
                     // 3. Close queue resources
 
-                    await this.emailQueue?.close();
+                    try {
+                        await this.emailQueue?.close();
+                    } finally {
+                        await this.cleanupQueue?.close();
+                    }
 
                 } finally {
 
@@ -139,6 +178,8 @@ class QueueManager {
                     this.emailQueue = null;
                     this.workerConnection = null;
                     this.producerConnection = null;
+                    this.cleanupWorker = null;
+                    this.cleanupQueue = null;
                 }
             }
         }
