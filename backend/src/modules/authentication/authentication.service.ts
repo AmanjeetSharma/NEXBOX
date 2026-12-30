@@ -47,10 +47,16 @@ import type {
     VerifyEmailDto,
 } from "./dto/register.dto.js";
 
+import { logger } from "../../app/config/logger.js";
+
+import type {
+    RegistrationResult,
+} from "./authentication.types.js";
 
 
-
-
+const log = logger.child({
+    module: "authentication.service",
+});
 
 
 
@@ -68,11 +74,33 @@ async function queueVerificationEmail(
         purpose
     );
 
-    const stored = await storeOtpChallenge(
-        user.id,
-        purpose,
-        challenge
-    );
+    let stored: boolean;
+
+    try {
+
+        stored = await storeOtpChallenge(
+            user.id,
+            purpose,
+            challenge
+        );
+
+    } catch (error) {
+
+        log.error(
+            {
+                userId: user.id,
+                errorName: error instanceof Error
+                    ? error.name
+                    : "UnknownError",
+            },
+            "OTP challenge storage failed"
+        );
+
+        throw new ApiError(
+            503,
+            "Verification service temporarily unavailable"
+        );
+    }
 
     if (!stored) {
         return false;
@@ -130,13 +158,20 @@ async function queueVerificationEmail(
 async function register(
     input: RegisterDto,
     context: AuditContext
-): Promise<void> {
+): Promise<RegistrationResult> {
 
     const email = input.email.trim().toLowerCase();
 
+    let targetId: string | undefined;
+
+    let failureReason = "REGISTRATION_FAILED";
+
+
     try {
 
-        await prisma.$transaction(async (tx) => {
+        const result = await prisma.$transaction(async (tx) => {
+
+            // 1. FIND AND LOCK EXISTING USER
 
             const existingUser =
                 await authenticationRepository.findByEmailForUpdate(
@@ -145,25 +180,27 @@ async function register(
                 );
 
 
-            // EXISTING USER
+            // 2. HANDLE EXISTING USER
 
             if (existingUser) {
 
-                // Account status check
-
-                if (existingUser.status !== "ACTIVE") {
-                    return;
-                }
+                targetId = existingUser.id;
 
 
                 // Already verified
 
                 if (existingUser.emailVerifiedAt) {
-                    return;
+
+                    failureReason = "EMAIL_ALREADY_REGISTERED";
+
+                    throw new ApiError(
+                        409,
+                        "An account with this email already exists"
+                    );
                 }
 
 
-                // Validate original registration password
+                // Validate registration password
 
                 const passwordMatches = await verifyPassword(
                     input.password,
@@ -172,22 +209,29 @@ async function register(
 
                 if (!passwordMatches) {
 
-                    await auditService.record(
-                        {
-                            ...context,
-                            targetId: existingUser.id,
-                            action: "REGISTER",
-                            status: "FAILURE",
-                            reason: "PASSWORD_MISMATCH",
-                        },
-                        tx
-                    );
+                    failureReason = "PASSWORD_MISMATCH";
 
-                    return;
+                    throw new ApiError(
+                        401,
+                        "Invalid credentials"
+                    );
                 }
 
 
-                // Resend verification email
+                // Account status check
+
+                if (existingUser.status !== "ACTIVE") {
+
+                    failureReason = "ACCOUNT_NOT_ACTIVE";
+
+                    throw new ApiError(
+                        403,
+                        "User account is not active"
+                    );
+                }
+
+
+                // Request another verification OTP
 
                 const queued = await queueVerificationEmail(
                     existingUser,
@@ -195,13 +239,22 @@ async function register(
                 );
 
                 if (!queued) {
-                    return;
+
+                    failureReason = "OTP_COOLDOWN_ACTIVE";
+
+                    throw new ApiError(
+                        429,
+                        "Please wait before requesting another OTP"
+                    );
                 }
 
+
+                // Record successful resend
 
                 await auditService.record(
                     {
                         ...context,
+                        actorId: existingUser.id,
                         targetId: existingUser.id,
                         action: "OTP_RESEND",
                         status: "SUCCESS",
@@ -209,11 +262,14 @@ async function register(
                     tx
                 );
 
-                return;
+                return {
+                    userId: existingUser.id,
+                    outcome: "OTP_RESENT" as const,
+                };
             }
 
 
-            // NEW USER
+            // 3. CREATE NEW USER
 
             const passwordHash = await hashPassword(
                 input.password
@@ -230,7 +286,7 @@ async function register(
                 );
 
 
-            // Queue verification email
+            // 4. QUEUE VERIFICATION EMAIL
 
             const queued = await queueVerificationEmail(
                 user,
@@ -238,13 +294,17 @@ async function register(
             );
 
             if (!queued) {
-                throw new Error(
-                    "Failed to initialize verification challenge"
+
+                failureReason = "OTP_INITIALIZATION_FAILED";
+
+                throw new ApiError(
+                    503,
+                    "Unable to initialize email verification"
                 );
             }
 
 
-            // Record registration
+            // 5. RECORD REGISTRATION AUDIT
 
             await auditService.record(
                 {
@@ -257,33 +317,95 @@ async function register(
                 tx
             );
 
+
+            return {
+                userId: user.id,
+                outcome: "CREATED" as const,
+            };
         });
 
+
+        // 6. LOG SUCCESS AFTER TRANSACTION COMMIT
+
+        log.info(
+            {
+                userId: result.userId,
+                requestId: context.requestId,
+                outcome: result.outcome,
+            },
+            result.outcome === "CREATED"
+                ? "User registered successfully"
+                : "Verification email request persisted"
+        );
+
+
+        return result.outcome;
+
+
     } catch (error) {
+
+        let finalError = error;
+
+
+        // Handle concurrent duplicate registration
 
         if (
             error instanceof Prisma.PrismaClientKnownRequestError &&
             error.code === "P2002"
         ) {
 
-            await auditService.recordBestEffort({
-                ...context,
-                action: "REGISTER",
-                status: "FAILURE",
-                reason: "UNIQUE_CONSTRAINT_CONFLICT",
-            });
+            failureReason = "UNIQUE_CONSTRAINT_CONFLICT";
 
-            return;
+            finalError = new ApiError(
+                409,
+                "An account with this email already exists"
+            );
         }
+
+
+        // Record failed registration
 
         await auditService.recordBestEffort({
             ...context,
+            ...(targetId !== undefined && { targetId }),
             action: "REGISTER",
             status: "FAILURE",
-            reason: "REGISTRATION_FAILED",
+            reason: failureReason,
         });
 
-        throw error;
+
+        // Application logging
+
+        const logContext = {
+            userId: targetId,
+            requestId: context.requestId,
+            reason: failureReason,
+            errorName: finalError instanceof Error
+                ? finalError.name
+                : "UnknownError",
+        };
+
+
+        if (
+            finalError instanceof ApiError &&
+            finalError.statusCode < 500
+        ) {
+
+            log.warn(
+                logContext,
+                "Registration request rejected"
+            );
+
+        } else {
+
+            log.error(
+                logContext,
+                "Registration failed"
+            );
+        }
+
+
+        throw finalError;
     }
 }
 

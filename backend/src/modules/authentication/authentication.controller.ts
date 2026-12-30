@@ -18,13 +18,29 @@ const register = asyncHandler(
 
         const context = extractAuditContext(req);
 
-        await authenticationService.register(input, context);
+        const result = await authenticationService.register(
+            input,
+            context
+        );
+
+
+        if (result === "CREATED") {
+
+            return res.status(201).json(
+                new ApiResponse(
+                    201,
+                    null,
+                    "Registration successful. Please verify your email."
+                )
+            );
+        }
+
 
         return res.status(202).json(
             new ApiResponse(
                 202,
                 null,
-                "If registration is successful, a verification email will be sent."
+                "A new verification email has been requested."
             )
         );
     }

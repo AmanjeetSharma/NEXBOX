@@ -18,3 +18,4 @@ export interface GeneratedOtpChallenge {
 
 export type OtpVerificationResult = "VERIFIED" | "INVALID" | "EXPIRED" | "REPLACED" | "ATTEMPTS_EXCEEDED";
 
+export type RegistrationResult = "CREATED" | "OTP_RESENT";
