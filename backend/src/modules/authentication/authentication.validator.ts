@@ -50,4 +50,6 @@ export const verifyEmailSchema = z.strictObject({
 
 export const resendOtpSchema = z.strictObject({
     email: emailSchema,
+    password: passwordSchema,
 });
+

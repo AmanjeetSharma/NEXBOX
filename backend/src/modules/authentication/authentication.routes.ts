@@ -7,6 +7,7 @@ import {
 import {
     registerSchema,
     verifyEmailSchema,
+    resendOtpSchema,
 } from "./authentication.validator.js";
 
 import {
@@ -38,6 +39,15 @@ router.post(
     validate(verifyEmailSchema),
     authAccountRateLimiter("verifyEmail"),
     authenticationController.verifyEmail
+);
+
+// RESEND OTP
+router.post(
+    "/resend-otp",
+    authRateLimiter("resendOtp"),
+    validate(resendOtpSchema),
+    authAccountRateLimiter("resendOtp"),
+    authenticationController.resendOtp
 );
 
 
