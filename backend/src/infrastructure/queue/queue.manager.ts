@@ -88,6 +88,8 @@ class QueueManager {
             outboxPublisher
         );
 
+        // 5. Initialize cleanup queue and worker
+
         this.cleanupQueue = createCleanupQueue(
             this.producerConnection
         );
@@ -105,7 +107,7 @@ class QueueManager {
         await scheduleCleanupJobs(this.cleanupQueue);
 
 
-        // 5. Start background processing
+        // 6. Start background processing
 
         void this.emailWorker.run().catch((error: unknown) => {
 
