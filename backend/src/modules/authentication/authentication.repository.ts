@@ -1,6 +1,6 @@
 import { prisma } from "../../app/config/database.js";
 
-import type { Prisma } from "../../generated/prisma/client.js";
+import type { Prisma, User } from "../../generated/prisma/client.js";
 
 import type { CreateUserInput } from "./authentication.types.js";
 
@@ -61,5 +61,28 @@ export const authenticationRepository = {
             },
         });
     },
+    async findByEmailForUpdate(
+        email: string,
+        db: Prisma.TransactionClient
+    ): Promise<User | null> {
 
+        const rows = await db.$queryRaw<{ id: string }[]>`
+        SELECT id
+        FROM users
+        WHERE email = ${email}
+        FOR UPDATE
+    `;
+
+        const user = rows[0];
+
+        if (!user) {
+            return null;
+        }
+
+        return db.user.findUnique({
+            where: {
+                id: user.id,
+            },
+        });
+    },
 };

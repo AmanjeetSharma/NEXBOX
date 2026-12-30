@@ -1,8 +1,14 @@
 import { prisma } from "../../app/config/database.js";
-import { Prisma } from "../../generated/prisma/client.js";
+import {
+    Prisma,
+    type User,
+} from "../../generated/prisma/client.js";
 
-import { ApiError } from "../../shared/errors/ApiError.js";
-import { hashPassword } from "../../shared/security/password.js";
+import {
+    hashPassword,
+    verifyPassword,
+} from "../../shared/security/password.js";
+
 import {
     encryptEmailPayload,
 } from "../../shared/security/encryption.js";
@@ -34,6 +40,67 @@ import {
 
 import type { RegisterDto } from "./dto/register.dto.js";
 
+async function queueVerificationEmail(
+    user: Pick<User, "id" | "name" | "email">,
+    tx: Prisma.TransactionClient
+): Promise<boolean> {
+
+    const purpose = "EMAIL_VERIFICATION";
+
+    const { otp, challenge } = createOtpChallenge(
+        user.id,
+        purpose
+    );
+
+    const stored = await storeOtpChallenge(
+        user.id,
+        purpose,
+        challenge
+    );
+
+    if (!stored) {
+        return false;
+    }
+
+    const aad = JSON.stringify([
+        user.id,
+        purpose,
+        challenge.challengeId,
+    ]);
+
+    const encryptedPayload = encryptEmailPayload(
+        JSON.stringify({
+            name: user.name,
+            otp,
+        }),
+        aad
+    );
+
+    const delivery = await emailRepository.create(
+        {
+            userId: user.id,
+            recipient: user.email,
+            type: purpose,
+            challengeId: challenge.challengeId,
+            encryptedPayload,
+            expiresAt: new Date(challenge.expiresAt),
+        },
+        tx
+    );
+
+    await outboxRepository.create(
+        {
+            type: "EMAIL_REQUESTED",
+            payload: {
+                emailId: delivery.id,
+            },
+        },
+        tx
+    );
+
+    return true;
+}
+
 
 async function register(
     input: RegisterDto,
@@ -42,96 +109,117 @@ async function register(
 
     const email = input.email.trim().toLowerCase();
 
-    const passwordHash = await hashPassword(input.password);
-
     try {
 
         await prisma.$transaction(async (tx) => {
 
-            // 1. CREATE USER
-
-            const user = await authenticationRepository.createUser(
-                {
-                    name: input.name,
+            const existingUser =
+                await authenticationRepository.findByEmailForUpdate(
                     email,
-                    passwordHash,
-                },
+                    tx
+                );
+
+
+            // EXISTING USER
+
+            if (existingUser) {
+
+                // Account status check
+
+                if (existingUser.status !== "ACTIVE") {
+                    return;
+                }
+
+
+                // Already verified
+
+                if (existingUser.emailVerifiedAt) {
+                    return;
+                }
+
+
+                // Validate original registration password
+
+                const passwordMatches = await verifyPassword(
+                    input.password,
+                    existingUser.passwordHash
+                );
+
+                if (!passwordMatches) {
+
+                    await auditService.record(
+                        {
+                            ...context,
+                            targetId: existingUser.id,
+                            action: "REGISTER",
+                            status: "FAILURE",
+                            reason: "PASSWORD_MISMATCH",
+                        },
+                        tx
+                    );
+
+                    return;
+                }
+
+
+                // Resend verification email
+
+                const queued = await queueVerificationEmail(
+                    existingUser,
+                    tx
+                );
+
+                if (!queued) {
+                    return;
+                }
+
+
+                await auditService.record(
+                    {
+                        ...context,
+                        targetId: existingUser.id,
+                        action: "OTP_RESEND",
+                        status: "SUCCESS",
+                    },
+                    tx
+                );
+
+                return;
+            }
+
+
+            // NEW USER
+
+            const passwordHash = await hashPassword(
+                input.password
+            );
+
+            const user =
+                await authenticationRepository.createUser(
+                    {
+                        name: input.name,
+                        email,
+                        passwordHash,
+                    },
+                    tx
+                );
+
+
+            // Queue verification email
+
+            const queued = await queueVerificationEmail(
+                user,
                 tx
             );
 
-
-            // 2. GENERATE OTP CHALLENGE
-
-            const purpose = "EMAIL_VERIFICATION";
-
-            const { otp, challenge } = createOtpChallenge(
-                user.id,
-                purpose
-            );
-
-
-            // 3. STORE CHALLENGE IN REDIS
-
-            const stored = await storeOtpChallenge(
-                user.id,
-                purpose,
-                challenge
-            );
-
-            if (!stored) {
-                throw new ApiError(
-                    429,
-                    "Please wait before requesting another OTP"
+            if (!queued) {
+                throw new Error(
+                    "Failed to initialize verification challenge"
                 );
             }
 
 
-            // 4. ENCRYPT EMAIL PAYLOAD
-
-            const aad = JSON.stringify([
-                user.id,
-                purpose,
-                challenge.challengeId,
-            ]);
-
-            const encryptedPayload = encryptEmailPayload(
-                JSON.stringify({
-                    name: user.name,
-                    otp,
-                }),
-                aad
-            );
-
-
-            // 5. CREATE EMAIL DELIVERY
-
-            const delivery = await emailRepository.create(
-                {
-                    userId: user.id,
-                    recipient: user.email,
-                    type: purpose,
-                    challengeId: challenge.challengeId,
-                    encryptedPayload,
-                    expiresAt: new Date(challenge.expiresAt),
-                },
-                tx
-            );
-
-
-            // 6. CREATE OUTBOX EVENT
-
-            await outboxRepository.create(
-                {
-                    type: "EMAIL_REQUESTED",
-                    payload: {
-                        emailId: delivery.id,
-                    },
-                },
-                tx
-            );
-
-
-            // 7. RECORD AUDIT LOG
+            // Record registration
 
             await auditService.record(
                 {
